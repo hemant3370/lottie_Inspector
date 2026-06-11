@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Lottie Render Engine Detector</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#171a21; --panel2:#1e222b; --border:#2a2f3a;
+    --text:#e6e9ef; --muted:#9aa3b2; --accent:#6ea8fe;
+    --ca:#2ecc71; --ca-bg:#13311f; --mt:#f0a020; --mt-bg:#332408;
+    --err:#ff6b6b; --err-bg:#331717;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background:var(--bg);color:var(--text);line-height:1.5;}
+  .wrap{max-width:920px;margin:0 auto;padding:28px 20px 80px;}
+  h1{font-size:22px;margin:0 0 4px;}
+  .sub{color:var(--muted);font-size:13px;margin:0 0 22px;}
+  .sub code{background:var(--panel2);padding:1px 6px;border-radius:5px;font-size:12px;}
+  #drop{border:2px dashed var(--border);border-radius:14px;padding:34px 20px;text-align:center;
+    background:var(--panel);transition:.15s;cursor:pointer;}
+  #drop.drag{border-color:var(--accent);background:#1a2230;}
+  #drop p{margin:6px 0;color:var(--muted);font-size:14px;}
+  #drop .big{color:var(--text);font-size:16px;font-weight:600;}
+  .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;justify-content:center;}
+  button,.fakebtn{background:var(--panel2);color:var(--text);border:1px solid var(--border);
+    padding:8px 14px;border-radius:9px;font-size:13px;cursor:pointer;transition:.12s;}
+  button:hover,.fakebtn:hover{border-color:var(--accent);color:#fff;}
+  textarea{width:100%;margin-top:14px;min-height:110px;background:var(--panel);color:var(--text);
+    border:1px solid var(--border);border-radius:10px;padding:12px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+    font-size:12px;resize:vertical;display:none;}
+  #result{margin-top:26px;display:none;}
+  .verdict{border-radius:14px;padding:20px 22px;display:flex;align-items:center;gap:16px;}
+  .verdict.ca{background:var(--ca-bg);border:1px solid #1f6b3f;}
+  .verdict.mt{background:var(--mt-bg);border:1px solid #7a5410;}
+  .verdict.err{background:var(--err-bg);border:1px solid #7a2a2a;}
+  .badge{font-size:30px;line-height:1;}
+  .verdict h2{margin:0;font-size:19px;}
+  .verdict .eng{font-weight:700;}
+  .verdict.ca .eng{color:var(--ca);}
+  .verdict.mt .eng{color:var(--mt);}
+  .verdict p{margin:4px 0 0;color:var(--muted);font-size:13px;}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:16px 18px;margin-top:16px;}
+  .card h3{margin:0 0 10px;font-size:14px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;}
+  .issue{border-left:3px solid var(--mt);background:var(--panel2);border-radius:8px;padding:10px 12px;margin:8px 0;font-size:13px;}
+  .issue b{color:var(--mt);}
+  .issue .loc{color:var(--muted);font-size:12px;font-family:ui-monospace,monospace;}
+  .ok{color:var(--ca);}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;}
+  .stat{background:var(--panel2);border-radius:9px;padding:10px 12px;}
+  .stat .k{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04em;}
+  .stat .v{font-size:18px;font-weight:700;margin-top:2px;}
+  .stat .v .tiny{font-size:11px;color:var(--muted);font-weight:400;}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;}
+  .chip{background:var(--panel2);border:1px solid var(--border);border-radius:20px;padding:4px 12px;font-size:12px;color:var(--muted);}
+  .chip b{color:var(--text);}
+  .hint{font-size:11.5px;color:var(--muted);margin-top:10px;}
+  .weight{display:flex;align-items:center;gap:14px;border-radius:12px;padding:14px 16px;border:1px solid var(--border);background:var(--panel2);}
+  .weight.light{border-color:#1f6b3f;} .weight.moderate{border-color:#2f5a8f;}
+  .weight.heavy{border-color:#7a5410;} .weight.veryheavy{border-color:#7a2a2a;}
+  .wbadge{font-size:26px;line-height:1;}
+  .wtitle{font-size:15px;}
+  .wtitle b{font-size:16px;}
+  .weight.light .wtitle b{color:var(--ca);} .weight.moderate .wtitle b{color:var(--accent);}
+  .weight.heavy .wtitle b{color:var(--mt);} .weight.veryheavy .wtitle b{color:var(--err);}
+  .wbar{height:7px;border-radius:4px;background:var(--border);margin-top:8px;overflow:hidden;}
+  .wbar span{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,var(--ca),var(--mt),var(--err));}
+  .issue.high{border-left-color:var(--err);} .issue.high b{color:var(--err);}
+  .issue.med{border-left-color:var(--mt);} .issue.med b{color:var(--mt);}
+  .issue.low{border-left-color:var(--muted);} .issue.low b{color:var(--muted);}
+  ul.tips{margin:0;padding-left:18px;font-size:13px;}
+  ul.tips li{margin:7px 0;}
+  .stat.clickable{cursor:pointer;transition:.12s;}
+  .stat.clickable:hover{outline:1px solid var(--accent);}
+  .stat .tap{font-size:10px;color:var(--accent);}
+  .gallery{display:flex;flex-direction:column;gap:10px;}
+  .imgrow{display:flex;gap:12px;align-items:center;background:var(--panel2);border-radius:9px;padding:8px 10px;}
+  .thumb{width:64px;height:64px;flex:0 0 64px;display:flex;align-items:center;justify-content:center;
+    background:#0b0d12;border-radius:7px;overflow:hidden;background-image:
+    linear-gradient(45deg,#1a1d24 25%,transparent 25%),linear-gradient(-45deg,#1a1d24 25%,transparent 25%),
+    linear-gradient(45deg,transparent 75%,#1a1d24 75%),linear-gradient(-45deg,transparent 75%,#1a1d24 75%);
+    background-size:12px 12px;background-position:0 0,0 6px,6px -6px,-6px 0;}
+  .thumb img{max-width:100%;max-height:100%;display:block;}
+  .thumb .ph{font-size:9px;color:var(--muted);text-align:center;padding:2px;}
+  .imeta{min-width:0;}
+  .iname{font-size:13px;font-family:ui-monospace,monospace;word-break:break-all;color:var(--text);}
+  .idet{margin-top:5px;display:flex;gap:8px;flex-wrap:wrap;}
+  .idet span{font-size:11.5px;color:var(--muted);background:var(--panel);border:1px solid var(--border);
+    border-radius:6px;padding:2px 8px;}
+  ul.checklist{list-style:none;padding:0;margin:0;font-size:13px;}
+  ul.checklist li{padding:3px 0;}
+  details{margin-top:8px;}
+  summary{cursor:pointer;color:var(--accent);font-size:13px;}
+  .checks{font-size:12.5px;color:var(--muted);}
+  .checks li{margin:3px 0;}
+  footer{margin-top:30px;color:var(--muted);font-size:12px;text-align:center;}
+  a{color:var(--accent);}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Lottie Render Engine Detector</h1>
+  <p class="sub">Predicts whether <b>lottie-ios</b> (in <code>.automatic</code> mode) will render a given animation with the
+  <b>Core Animation</b> engine or fall back to the <b>Main Thread</b> engine. Rules mirror lottie-ios 4.5.x.</p>
+
+  <div id="drop">
+    <p class="big">Drop a Lottie <code>.json</code> here</p>
+    <p>or click to choose a file · or paste JSON below</p>
+    <div class="row">
+      <span class="fakebtn" id="pasteToggle">Paste JSON</span>
+    </div>
+  </div>
+  <input type="file" id="file" accept=".json,application/json" style="display:none" />
+  <textarea id="paste" placeholder='Paste Lottie JSON here, then it analyzes automatically…'></textarea>
+
+  <div id="result"></div>
+
+  <footer>
+    Heuristic static analysis of the Lottie JSON — it does not run the actual renderer, so treat results as a strong
+    prediction, not a guarantee. Detection logic derived from the
+    <a href="https://github.com/airbnb/lottie-ios/tree/master/Sources/Private/CoreAnimation" target="_blank" rel="noopener">lottie-ios Core Animation source</a>.
+  </footer>
+</div>
+
+<script>
+/* ============================================================================
+   Lottie Render Engine Detector
+   Mirrors the compatibility checks the lottie-ios Core Animation engine uses to
+   decide (in .automatic mode) whether to fall back to the Main Thread engine.
+
+   Confirmed fallback triggers (from lottie-ios/Sources/Private/CoreAnimation):
+     1. Trim applied to a SOLID fill in the same group   (ShapeItemLayer)
+     2. Text layer with text animators                   (TextLayer)
+     3. Animated text *content* (>1 text keyframe)        (exactlyOneKeyframe)
+     4. Animated repeater "copies" count (>1 keyframe)    (exactlyOneKeyframe)
+     5. Separate x/y scale on a stroke inherited by a child group (ShapeLayer)
+     6. Too many time-remapped layers (perf cost cap)     (CoreAnimationLayer)
+   Most other features (masks, mattes, gradients, repeaters, polystars, rounded
+   corners, dash patterns, drop shadows, blend modes, multiple shapes) ARE
+   supported by the Core Animation engine and do NOT cause a fallback.
+============================================================================ */
+
+const TIME_REMAP_COST_CAP = 1000 * 60; // 60000
+
+function analyze(anim){
+  const issues = [];
+  const notes  = [];
+
+  if(!anim || typeof anim !== 'object' || !Array.isArray(anim.layers)){
+    throw new Error('This does not look like a Lottie animation (missing "layers" array).');
+  }
+
+  // Build asset lookup (precomp assets have an "id" and a "layers" array)
+  const assetsById = {};
+  (anim.assets||[]).forEach(a=>{ if(a && a.id!=null) assetsById[a.id]=a; });
+
+  // ---- helpers ---------------------------------------------------------------
+  const layerName = l => l && (l.nm || ('layer ['+(l.ind!=null?l.ind:'?')+']'));
+
+  // Count layer models inside a precomp asset, recursively expanding nested
+  // precomps. Approximates PreCompLayer.allSublayers.count (a lower bound).
+  function countLayersInAsset(refId, seen){
+    const asset = assetsById[refId];
+    if(!asset || !Array.isArray(asset.layers)) return 0;
+    if(seen.has(refId)) return 0;          // guard against cycles
+    seen.add(refId);
+    let n = 0;
+    for(const l of asset.layers){
+      n += 1;
+      if(l.ty === 0 && l.refId!=null){      // nested precomp
+        n += countLayersInAsset(l.refId, seen);
+      }
+    }
+    seen.delete(refId);
+    return n;
+  }
+
+  // A trim is a no-op ("empty") when start=0, end=100, offset=0 and unanimated.
+  function trimIsActive(it){
+    const val = p => p && p.k!=null && (Array.isArray(p.k) ? p.k : [{s:[p.k]}]);
+    const animated = p => p && (p.a===1 || Array.isArray(p.k));
+    const scalar = p => {
+      if(!p) return undefined;
+      if(typeof p.k === 'number') return p.k;
+      if(Array.isArray(p.k) && p.k.length===1 && p.k[0] && Array.isArray(p.k[0].s)) return p.k[0].s[0];
+      return undefined;
+    };
+    if(animated(it.s) || animated(it.e) || animated(it.o)) return true;
+    const s = scalar(it.s), e = scalar(it.e), o = scalar(it.o);
+    const near = (a,b)=> a===undefined || Math.abs(a-b) < 0.001;
+    return !(near(s,0) && near(e,100) && near(o,0));
+  }
+
+  // Walk a shape-item array (the contents of a shape layer or a group).
+  // Detects: trim+solidFill in same group; animated repeater copies.
+  function walkShapes(items, path){
+    if(!Array.isArray(items)) return;
+    const hasPath  = items.some(it => ['rc','el','sh','sr'].includes(it.ty)); // rect/ellipse/path/polystar
+    const trims    = items.filter(it => it.ty==='tm' && trimIsActive(it));
+    const solidFill= items.find(it => it.ty==='fl');
+
+    if(hasPath && trims.length && solidFill){
+      issues.push({
+        title:'Trim applied to a filled shape',
+        detail:'The Core Animation engine only supports trims on stroked shapes, not solid fills. A trim and a solid fill ("fl") share a group with a path here.',
+        loc: path.join(' › ') || 'root'
+      });
+    }
+
+    for(const it of items){
+      if(it.ty==='rp'){ // repeater
+        const c = it.c; // copies
+        if(c && (c.a===1 || (Array.isArray(c.k) && c.k.length>1))){
+          issues.push({
+            title:'Animated repeater "copies" count',
+            detail:'The Core Animation engine requires the repeater copy count to be a single static value (it reads exactly one keyframe).',
+            loc: (path.concat(it.nm||'Repeater')).join(' › ')
+          });
+        }
+      }
+      if(it.ty==='gr' && Array.isArray(it.it)){
+        walkShapes(it.it, path.concat(it.nm||'Group'));
+      }
+    }
+  }
+
+  // ---- walk every layer (root + precomp assets) ------------------------------
+  let timeRemapLayerCount = 0;
+  const visitedLayers = (layers, ctxPath)=>{
+    if(!Array.isArray(layers)) return;
+    for(const l of layers){
+      const name = ctxPath.concat(layerName(l));
+
+      // (6) time remapping on precomp layers
+      if(l.ty===0 && l.tm!=null && l.refId!=null){
+        timeRemapLayerCount += countLayersInAsset(l.refId, new Set());
+      }
+
+      // (2) & (3) text layers
+      if(l.ty===5 && l.t){
+        const animators = l.t.a;
+        if(Array.isArray(animators) && animators.length>0){
+          issues.push({
+            title:'Text layer with text animators',
+            detail:'The Core Animation engine does not support TextAnimators (animated text properties).',
+            loc:name.join(' › ')
+          });
+        }
+        const docKeys = l.t.d && l.t.d.k;
+        if(Array.isArray(docKeys) && docKeys.length>1){
+          issues.push({
+            title:'Animated text content',
+            detail:'The Core Animation engine supports only static text (it reads exactly one text keyframe).',
+            loc:name.join(' › ')
+          });
+        }
+      }
+
+      // (1)(4) shape items
+      if(l.ty===4 && Array.isArray(l.shapes)){
+        walkShapes(l.shapes, name);
+      }
+    }
+  };
+
+  visitedLayers(anim.layers, []);
+  (anim.assets||[]).forEach(a=>{ if(Array.isArray(a.layers)) visitedLayers(a.layers, ['{'+(a.id)+'}']); });
+
+  // time remapping cost cap
+  const numberOfFrames = Math.max(0, Math.round((anim.op||0) - (anim.ip||0)));
+  const timeRemapCost  = timeRemapLayerCount * numberOfFrames;
+  if(timeRemapCost >= TIME_REMAP_COST_CAP){
+    issues.push({
+      title:'Too many time-remapped layers',
+      detail:`${timeRemapLayerCount} layer(s) use time remapping across ~${numberOfFrames} frames `+
+             `(cost ${timeRemapCost.toLocaleString()} ≥ cap ${TIME_REMAP_COST_CAP.toLocaleString()}). `+
+             `Core Animation must interpolate every frame, so it falls back for performance.`,
+      loc:'animation'
+    });
+  } else if(timeRemapLayerCount>0){
+    notes.push(`Uses time remapping on ${timeRemapLayerCount} layer(s) — within the performance cap (cost ${timeRemapCost.toLocaleString()} / ${TIME_REMAP_COST_CAP.toLocaleString()}).`);
+  }
+
+  // ---- rich stats ------------------------------------------------------------
+  // A layer "animates" if any property node within it is keyframed (a:1).
+  function isAnimatedNode(o){
+    if(Array.isArray(o)) return o.some(isAnimatedNode);
+    if(o && typeof o==='object'){
+      if(('a' in o) && ('k' in o) && o.a===1) return true;
+      for(const k in o){ if(isAnimatedNode(o[k])) return true; }
+    }
+    return false;
+  }
+  const layerAnimates = l =>
+    isAnimatedNode(l.ks) || isAnimatedNode(l.shapes) || isAnimatedNode(l.t) ||
+    isAnimatedNode(l.ef) || isAnimatedNode(l.masksProperties) ||
+    (l.tm!=null && isAnimatedNode(l.tm));
+
+  // Flat list of every layer (root + inside precomp assets)
+  const allLayers = [];
+  (anim.layers||[]).forEach(l=>allLayers.push(l));
+  (anim.assets||[]).forEach(a=>{ if(Array.isArray(a.layers)) a.layers.forEach(l=>allLayers.push(l)); });
+
+  const byType={};
+  let ddd=0, masked=0, mattes=0, blended=0;
+  for(const l of allLayers){
+    byType[l.ty]=(byType[l.ty]||0)+1;
+    if(l.ddd===1) ddd++;
+    if(l.hasMask || (Array.isArray(l.masksProperties)&&l.masksProperties.length)) masked++;
+    if(l.tt!=null) mattes++;
+    if(l.bm) blended++;
+  }
+
+  // Recursive expansion of the rendered layer tree.
+  // A precomp layer (ty:0) instantiates its referenced composition's layers as
+  // sublayers, each with their own timeline (offset by `st`, stretched by `sr`).
+  // So the real number of rendered layers — and how many animate at the same time —
+  // is larger than the top-level count. We expand the tree, mapping every layer's
+  // local in/out frames to the global timeline, then find the peak overlap.
+  const animCache = new Map();
+  const animates = l => { if(!animCache.has(l)) animCache.set(l, layerAnimates(l)); return animCache.get(l); };
+
+  const instances = [];            // { gIp, gOp, anim } per rendered layer instance
+  const INSTANCE_CAP = 60000;      // guard against pathological reference explosions
+  let capped = false;
+  function expand(layers, pIp, pOp, offset, stretch, seen){
+    for(const l of layers){
+      if(instances.length>=INSTANCE_CAP){ capped=true; return; }
+      const lIp = (l.ip!=null?l.ip:pIp), lOp = (l.op!=null?l.op:pOp);
+      let gIp = offset + lIp*stretch, gOp = offset + lOp*stretch;
+      gIp = Math.max(gIp, pIp); gOp = Math.min(gOp, pOp);   // clip to container's visible range
+      instances.push({ gIp, gOp, anim: animates(l) });
+      if(l.ty===0 && l.refId!=null){
+        const asset = assetsById[l.refId];
+        if(asset && Array.isArray(asset.layers) && !seen.has(l.refId)){
+          seen.add(l.refId);
+          expand(asset.layers, gIp, gOp, offset + (l.st||0)*stretch, stretch*(l.sr||1), seen);
+          seen.delete(l.refId);
+        }
+      }
+    }
+  }
+  const rIp = anim.ip||0, rOp = (anim.op!=null?anim.op:(rIp+1));
+  expand(anim.layers||[], rIp, rOp, 0, 1, new Set());
+
+  const totalLayers = instances.length;
+  const animatingTotal = instances.reduce((n,i)=>n+(i.anim?1:0),0);
+
+  // Max simultaneous layers via a sweep line over half-open intervals [gIp, gOp).
+  function peakOverlap(animatingOnly){
+    const ev=[];
+    for(const it of instances){
+      if(animatingOnly && !it.anim) continue;
+      if(it.gOp>it.gIp){ ev.push([it.gIp,1]); ev.push([it.gOp,-1]); }
+    }
+    ev.sort((a,b)=> a[0]-b[0] || a[1]-b[1]);   // close before open at the same frame
+    let cur=0, max=0, at=rIp;
+    for(const [x,d] of ev){ cur+=d; if(cur>max){ max=cur; at=x; } }
+    return { max, at: Math.round(at) };
+  }
+  const peakActive = peakOverlap(false).max;
+  const peakAnim = peakOverlap(true);
+  const peakAnimating = peakAnim.max, peakFrame = peakAnim.at;
+
+  // Assets
+  const imageAssets = (anim.assets||[]).filter(a=>!Array.isArray(a.layers) && (a.p!=null||a.u!=null||a.w!=null||a.h!=null));
+  const embeddedImages = imageAssets.filter(a=>a.e===1 || (typeof a.p==='string' && a.p.startsWith('data:'))).length;
+  const imageDetails = imageAssets.map(a=>{
+    const isData = typeof a.p==='string' && a.p.startsWith('data:');
+    let bytes=null, mime=null;
+    if(isData){
+      const mm=a.p.match(/^data:([^;,]+)[;,]/); mime = mm?mm[1]:'image';
+      const c=a.p.indexOf(','); bytes = c>=0 ? Math.floor((a.p.length-(c+1))*0.75) : null;
+    }
+    return {
+      id: a.id || '(no id)',
+      w: a.w, h: a.h,
+      embedded: a.e===1 || isData,
+      name: isData ? (a.id || 'embedded image') : (((a.u||'') + (a.p||'')) || a.id || '(unnamed)'),
+      bytes, mime,
+      src: isData ? a.p : null
+    };
+  });
+  const fontCount = (anim.fonts && Array.isArray(anim.fonts.list)) ? anim.fonts.list.length : 0;
+  const markerCount = Array.isArray(anim.markers) ? anim.markers.length : 0;
+
+  // ---- render-weight signals -------------------------------------------------
+  let keyframeTotal=0, expressionCount=0, gradientCount=0, mergeCount=0, pathVertexTotal=0, effectLayerCount=0, embeddedBytes=0;
+  const effectLayerNames=[], matteLayerNames=[], mergeLocs=[];
+
+  // expressions + keyframe density across the whole document
+  (function scan(o){
+    if(Array.isArray(o)){ for(const x of o) scan(x); return; }
+    if(o && typeof o==='object'){
+      if(typeof o.x==='string' && o.x.length) expressionCount++;
+      if(('a' in o) && ('k' in o) && o.a===1 && Array.isArray(o.k)) keyframeTotal += o.k.length;
+      for(const key in o) scan(o[key]);
+    }
+  })(anim);
+
+  // shape-level complexity (gradients, merge paths, path vertices)
+  function scanShapes(items, loc){
+    if(!Array.isArray(items)) return;
+    for(const it of items){
+      if(it.ty==='gf' || it.ty==='gs') gradientCount++;
+      if(it.ty==='mm'){ mergeCount++; if(mergeLocs.length<6) mergeLocs.push(loc); }
+      if(it.ty==='sh' && it.ks){
+        const k=it.ks.k;
+        if(Array.isArray(k)){ const v=k[0]&&k[0].s&&k[0].s[0]&&k[0].s[0].v; if(Array.isArray(v)) pathVertexTotal+=v.length; }
+        else if(k && Array.isArray(k.v)) pathVertexTotal += k.v.length;
+      }
+      if(it.ty==='gr' && Array.isArray(it.it)) scanShapes(it.it, loc);
+    }
+  }
+  for(const l of allLayers){
+    if(Array.isArray(l.ef) && l.ef.length){ effectLayerCount++; if(effectLayerNames.length<6) effectLayerNames.push(l.nm||'layer'); }
+    if(l.tt!=null && matteLayerNames.length<6) matteLayerNames.push(l.nm||'layer');
+    if(l.ty===4 && Array.isArray(l.shapes)) scanShapes(l.shapes, l.nm||'shape layer');
+  }
+  imageAssets.forEach(a=>{ if(typeof a.p==='string' && a.p.startsWith('data:')){ const i=a.p.indexOf(','); embeddedBytes += Math.floor((a.p.length-(i+1))*0.75); } });
+
+  // de-dupe identical issues
+  const seen=new Set();
+  const uniqueIssues = issues.filter(i=>{const k=i.title+'|'+i.loc;if(seen.has(k))return false;seen.add(k);return true;});
+
+  // ---- render weight ---------------------------------------------------------
+  const fallback = uniqueIssues.length>0;
+  const px = (anim.w||0)*(anim.h||0);
+  const F = [];
+  const fx = (sev,label,detail,tip)=>F.push({sev,label,detail,tip});
+
+  if(fallback) fx('med','Main-thread fallback','renders on the CPU every frame instead of via Core Animation',
+    'Fix the compatibility issues in the verdict above to unlock the much faster Core Animation engine.');
+
+  if(px>=4000000) fx('high','Very large canvas',`${anim.w}×${anim.h} (${(px/1e6).toFixed(1)} MP)`,
+    'Export at a smaller base composition (e.g. 512×512). Lottie scales up cleanly without the per-pixel fill cost.');
+  else if(px>=1500000) fx('med','Large canvas',`${anim.w}×${anim.h}`,
+    'Consider a smaller base composition — vectors scale without quality loss.');
+
+  if(totalLayers>150) fx('high','Very high layer count',`${totalLayers} layers (rendered)`,
+    'Flatten/merge layers, delete hidden or off-screen layers, and precompose static groups.');
+  else if(totalLayers>50) fx('med','High layer count',`${totalLayers} layers (rendered)`,
+    'Merge layers where possible and remove anything that isn’t visible.');
+
+  if(peakAnimating>60) fx('high','Many layers animate at once',`peak ${peakAnimating} @f${peakFrame}`,
+    'Stagger animations or reduce the number of independently moving layers.');
+  else if(peakAnimating>20) fx('med','Several layers animate at once',`peak ${peakAnimating} @f${peakFrame}`,
+    'Reduce simultaneous motion where it isn’t noticeable.');
+
+  if(mattes>5) fx('high','Many track mattes',`${mattes} mattes${matteLayerNames.length?': '+matteLayerNames.slice(0,4).join(', '):''}`,
+    'Each track matte forces an offscreen render pass. Replace with simple masks, or pre-render matted content as an image.');
+  else if(mattes>0) fx('med','Track mattes',`${mattes} matte layer(s)${matteLayerNames.length?': '+matteLayerNames.slice(0,4).join(', '):''}`,
+    'Mattes are costly — use masks or baked images where possible.');
+
+  if(masked>30) fx('high','Many masks',`${masked} masked layers`,
+    'Reduce mask count and simplify mask paths; bake static masks into shapes.');
+  else if(masked>10) fx('med','Masks',`${masked} masked layers`,
+    'Simplify or reduce masks where possible.');
+
+  if(effectLayerCount>0) fx('high','Layer effects',`${effectLayerCount} layer(s)${effectLayerNames.length?': '+effectLayerNames.slice(0,4).join(', '):''}`,
+    'Effects like blur/glow are expensive and mostly unsupported by Core Animation — remove them or pre-render to an image.');
+
+  if(mergeCount>0) fx('high','Merge Paths',`${mergeCount} merge(s)${mergeLocs.length?' in '+[...new Set(mergeLocs)].slice(0,3).join(', '):''}`,
+    'Merge Paths runs on the CPU and is slow — flatten/combine shapes in your design tool and re-export.');
+
+  if(expressionCount>0) fx('high','Expressions',`${expressionCount} expression(s)`,
+    'Expressions evaluate on the main thread every frame and disable Core Animation. Bake them to keyframes before export (After Effects: “Convert Expression to Keyframes”).');
+
+  if(gradientCount>30) fx('high','Many gradients',`${gradientCount} gradient fills/strokes`,
+    'Gradients cost more than solid colors — flatten subtle ones to solids.');
+  else if(gradientCount>10) fx('med','Gradients',`${gradientCount} gradients`,
+    'Reduce gradients where a solid color reads the same.');
+
+  if(pathVertexTotal>2000) fx('high','Very complex paths',`~${pathVertexTotal} bezier points`,
+    'Simplify paths / reduce anchor points in your vector tool (e.g. After Effects “Simplify Path”).');
+  else if(pathVertexTotal>500) fx('med','Complex paths',`~${pathVertexTotal} bezier points`,
+    'Reduce path detail where it isn’t visible.');
+
+  if(keyframeTotal>3000) fx('high','Very high keyframe count',`~${keyframeTotal} keyframes`,
+    'Lower keyframe density / export precision to shrink the file and CPU work.');
+  else if(keyframeTotal>800) fx('med','High keyframe count',`~${keyframeTotal} keyframes`,
+    'Reduce keyframe density where motion is simple.');
+
+  if(timeRemapLayerCount>0) fx(timeRemapCost>=TIME_REMAP_COST_CAP?'high':'med','Time remapping',
+    `${timeRemapLayerCount} layer(s) (cost ${timeRemapCost.toLocaleString()})`,
+    'Time remapping interpolates every frame — avoid it on large comps, or pre-bake the timing.');
+
+  if(embeddedBytes > 2*1024*1024) fx('high','Large embedded images',`~${(embeddedBytes/1048576).toFixed(1)} MB`,
+    'Compress images or reference smaller external assets (WebP / optimized PNG).');
+  else if(embeddedBytes > 500*1024) fx('med','Embedded images',`~${Math.round(embeddedBytes/1024)} KB`,
+    'Compress embedded images to cut file size and memory.');
+
+  if((anim.fr||0)>=60) fx('med','High frame rate',`${anim.fr} fps`,
+    '60fps roughly doubles per-frame work vs 30fps — drop to 30 unless the motion needs it.');
+
+  const WT={low:1,med:3,high:6};
+  const weightScore = F.reduce((s,f)=>s+WT[f.sev],0);
+  const rating = weightScore<4 ? 'Light' : weightScore<9 ? 'Moderate' : weightScore<16 ? 'Heavy' : 'Very heavy';
+  const weight = { rating, score: weightScore, factors: F };
+
+  return {
+    engine: uniqueIssues.length ? 'mainThread' : 'coreAnimation',
+    issues: uniqueIssues,
+    notes,
+    weight,
+    meta:{
+      version: anim.v||'?',
+      fr: anim.fr, ip: anim.ip, op: anim.op,
+      frames: numberOfFrames,
+      durationSec: anim.fr ? (numberOfFrames/anim.fr) : 0,
+      width: anim.w, height: anim.h,
+      layerCount: totalLayers,
+      definitionCount: allLayers.length,
+      rootLayerCount: (anim.layers||[]).length,
+      capped,
+      byType,
+      precomps:(anim.assets||[]).filter(a=>Array.isArray(a.layers)).length,
+      imageCount: imageAssets.length,
+      embeddedImages,
+      images: imageDetails,
+      fontCount, markerCount,
+      ddd, masked, mattes, blended,
+      animatingTotal, peakActive, peakAnimating, peakFrame,
+      timeRemapLayers: timeRemapLayerCount, timeRemapCost
+    }
+  };
+}
+
+/* ----------------------------- UI rendering ------------------------------- */
+const LAYER_TYPE = {0:'Precomp',1:'Solid',2:'Image',3:'Null',4:'Shape',5:'Text'};
+
+function render(res){
+  const el = document.getElementById('result');
+  el.style.display='block';
+  const ca = res.engine==='coreAnimation';
+
+  const issuesHtml = res.issues.length
+    ? res.issues.map(i=>`<div class="issue"><b>${esc(i.title)}</b><br>${esc(i.detail)}<br><span class="loc">at ${esc(i.loc)}</span></div>`).join('')
+    : `<p class="ok">No compatibility issues found — every feature used is supported by the Core Animation engine.</p>`;
+
+  const notesHtml = res.notes.length
+    ? `<div class="card"><h3>Notes</h3>${res.notes.map(n=>`<div style="font-size:13px;color:var(--muted)">• ${esc(n)}</div>`).join('')}</div>`
+    : '';
+
+  // render weight + optimization pointers
+  const w = res.weight;
+  const wcls = w.rating.toLowerCase().replace(' ','');
+  const wicon = {light:'🪶',moderate:'⚙️',heavy:'🏋️',veryheavy:'🔥'}[wcls] || '⚙️';
+  const wpct = Math.min(100, Math.round(w.score/20*100));
+  const factorsHtml = w.factors.length
+    ? `<div style="margin-top:12px">${w.factors.map(f=>`<div class="issue ${f.sev}"><b>${esc(f.label)}</b> <span class="loc">— ${esc(f.detail)}</span></div>`).join('')}</div>`
+    : `<p class="ok" style="margin-top:10px">Nothing expensive detected — this should be cheap to render and animate.</p>`;
+
+  const tips=[]; const seenT=new Set();
+  w.factors.forEach(f=>{ if(f.tip && !seenT.has(f.tip)){ seenT.add(f.tip); tips.push(f.tip); } });
+  tips.push('Run the file through an optimizer (LottieFiles “Optimize”, or open-source tools like lottie-optimizer / the dotLottie .lottie format) to strip unused data and shrink the JSON.');
+  tips.push('Verify on a real device: lottie-ios reports the engine it chose and any compatibility issues at runtime — confirm there with the actual renderer.');
+
+  const weightHtml = `
+    <div class="card">
+      <h3>Render weight</h3>
+      <div class="weight ${wcls}">
+        <div class="wbadge">${wicon}</div>
+        <div style="flex:1">
+          <div class="wtitle"><b>${esc(w.rating)}</b> to render &amp; animate <span class="tiny">· complexity score ${w.score}</span></div>
+          <div class="wbar"><span style="width:${wpct}%"></span></div>
+        </div>
+      </div>
+      ${factorsHtml}
+    </div>
+    <div class="card">
+      <h3>Optimization pointers</h3>
+      <ul class="tips">${tips.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>
+    </div>`;
+
+  const m = res.meta;
+  const fmtBytes = b => b<1024 ? b+' B' : b<1048576 ? (b/1024).toFixed(1)+' KB' : (b/1048576).toFixed(2)+' MB';
+  const imagesHtml = (m.images && m.images.length) ? `
+    <div class="card" id="imgCard" style="display:none">
+      <h3>Image assets (${m.images.length})</h3>
+      <div class="gallery">
+        ${m.images.map(im=>`
+          <div class="imgrow">
+            <div class="thumb">${im.src
+              ? `<a href="${im.src}" target="_blank" rel="noopener"><img src="${im.src}" alt=""></a>`
+              : '<span class="ph">linked<br>(no preview)</span>'}</div>
+            <div class="imeta">
+              <div class="iname">${esc(im.name)}</div>
+              <div class="idet">
+                <span>${im.w!=null?im.w+'×'+im.h+' px':'? px'}</span>
+                <span>${im.bytes!=null?fmtBytes(im.bytes):'size n/a'}</span>
+                <span>${esc(im.mime || (im.embedded?'embedded':'linked'))}</span>
+              </div>
+            </div>
+          </div>`).join('')}
+      </div>
+      <p class="hint">The px value is the size declared in the Lottie; “actual” (added for embedded images) is the decoded pixel size of the image file. Tap a thumbnail to open it full size.</p>
+    </div>` : '';
+  el.innerHTML = `
+    <div class="verdict ${ca?'ca':'mt'}">
+      <div class="badge">${ca?'⚡':'🧵'}</div>
+      <div>
+        <h2>Renders with the <span class="eng">${ca?'Core Animation':'Main Thread'}</span> engine</h2>
+        <p>${ca
+            ? 'In .automatic mode lottie-ios will use the high-performance Core Animation renderer.'
+            : `In .automatic mode lottie-ios will fall back to the Main Thread renderer (${res.issues.length} blocking feature${res.issues.length>1?'s':''}).`}</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>${ca?'Compatibility':'Why it falls back'}</h3>
+      ${issuesHtml}
+    </div>
+
+    ${notesHtml}
+
+    ${weightHtml}
+
+    <div class="card">
+      <h3>Composition</h3>
+      <div class="stats">
+        <div class="stat"><div class="k">Bodymovin v</div><div class="v">${esc(m.version)}</div></div>
+        <div class="stat"><div class="k">Frame size</div><div class="v">${m.width}×${m.height}</div></div>
+        <div class="stat"><div class="k">FPS</div><div class="v">${m.fr??'?'}</div></div>
+        <div class="stat"><div class="k">Frames</div><div class="v">${m.frames}</div></div>
+        <div class="stat"><div class="k">Duration</div><div class="v">${m.durationSec?m.durationSec.toFixed(2)+'s':'?'}</div></div>
+        <div class="stat"><div class="k">In → Out</div><div class="v">${m.ip}→${m.op}</div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Layers</h3>
+      <div class="stats">
+        <div class="stat"><div class="k">Total layers (rendered)</div><div class="v">${m.layerCount}</div></div>
+        <div class="stat"><div class="k">Root layers</div><div class="v">${m.rootLayerCount}</div></div>
+        <div class="stat"><div class="k">Animating layers</div><div class="v">${m.animatingTotal}</div></div>
+        <div class="stat"><div class="k">Max on-screen at once</div><div class="v">${m.peakActive}</div></div>
+        <div class="stat"><div class="k">Max animating at once</div><div class="v">${m.peakAnimating} <span class="tiny">@f${m.peakFrame}</span></div></div>
+        <div class="stat"><div class="k">Precomps</div><div class="v">${m.precomps}</div></div>
+      </div>
+      <div class="chips">${typeChips(m.byType)}</div>
+      <p class="hint">Counts expand precomps recursively into the full rendered layer tree (a precomp referenced N times counts N times). Total layers = ${m.layerCount} rendered from ${m.definitionCount} unique definitions${m.capped?' (capped — extremely large tree)':''}. The type chips above count unique definitions. “Max animating at once” is the peak number of keyframed layers simultaneously active across the timeline.</p>
+    </div>
+
+    <div class="card">
+      <h3>Features &amp; assets</h3>
+      <div class="stats">
+        <div class="stat${m.imageCount?' clickable':''}"${m.imageCount?` onclick="(function(){var c=document.getElementById('imgCard');c.style.display=c.style.display==='none'?'block':'none';if(c.style.display!=='none')c.scrollIntoView({behavior:'smooth',block:'nearest'});})()"`:''}>
+          <div class="k">Images ${m.imageCount?'<span class="tap">tap ▸</span>':''}</div>
+          <div class="v">${m.imageCount}${m.imageCount?` <span class="tiny">(${m.embeddedImages} embedded)</span>`:''}</div></div>
+        <div class="stat"><div class="k">Fonts</div><div class="v">${m.fontCount}</div></div>
+        <div class="stat"><div class="k">Markers</div><div class="v">${m.markerCount}</div></div>
+        <div class="stat"><div class="k">3D layers</div><div class="v">${m.ddd}</div></div>
+        <div class="stat"><div class="k">Masked layers</div><div class="v">${m.masked}</div></div>
+        <div class="stat"><div class="k">Matte layers</div><div class="v">${m.mattes}</div></div>
+        <div class="stat"><div class="k">Blend-mode layers</div><div class="v">${m.blended}</div></div>
+        <div class="stat"><div class="k">Time-remapped layers</div><div class="v">${m.timeRemapLayers}</div></div>
+      </div>
+    </div>
+
+    ${imagesHtml}
+
+    <details>
+      <summary>What was checked (Core Animation fallback triggers)</summary>
+      <ul class="checks">
+        <li>① Trim applied to a solid fill (only stroked shapes are supported)</li>
+        <li>② Text layers with text animators</li>
+        <li>③ Animated text content (more than one text keyframe)</li>
+        <li>④ Animated repeater "copies" count</li>
+        <li>⑤ Time-remapped layers exceeding the performance cost cap (${TIME_REMAP_COST_CAP.toLocaleString()})</li>
+      </ul>
+      <p class="checks">Supported by Core Animation (no fallback): masks, mattes, solid &amp; gradient fills/strokes,
+      repeaters, polystars, rounded corners, dash patterns, drop shadows, blend modes, multiple overlapping shapes,
+      and time remapping within the cost cap.</p>
+    </details>
+  `;
+  // Append the actual decoded resolution of each embedded image once it loads.
+  el.querySelectorAll('.thumb img').forEach(img=>{
+    const add=()=>{
+      const row=img.closest('.imgrow'); if(!row) return;
+      const det=row.querySelector('.idet'); if(!det || det.dataset.nat) return;
+      if(!img.naturalWidth) return;
+      det.dataset.nat='1';
+      const s=document.createElement('span'); s.textContent=img.naturalWidth+'×'+img.naturalHeight+' actual';
+      det.appendChild(s);
+    };
+    if(img.complete && img.naturalWidth) add(); else img.addEventListener('load',add);
+  });
+  el.scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+function typeChips(byType){
+  return Object.keys(byType).sort((a,b)=>byType[b]-byType[a])
+    .map(t=>`<span class="chip">${esc(LAYER_TYPE[t]||('type '+t))}: <b>${byType[t]}</b></span>`).join('');
+}
+
+function run(text){
+  const el=document.getElementById('result');
+  let data;
+  try{ data=JSON.parse(text); }
+  catch(e){ el.style.display='block'; el.innerHTML=errCard('Could not parse JSON: '+e.message); return; }
+  try{ render(analyze(data)); }
+  catch(e){ el.style.display='block'; el.innerHTML=errCard(e.message); }
+}
+function errCard(msg){
+  return `<div class="verdict err"><div class="badge">⚠️</div><div><h2>Couldn't analyze</h2><p>${esc(msg)}</p></div></div>`;
+}
+
+/* ----------------------------- wiring ------------------------------------- */
+const drop=document.getElementById('drop'), fileInput=document.getElementById('file'),
+      paste=document.getElementById('paste'), pasteToggle=document.getElementById('pasteToggle');
+
+drop.addEventListener('click',()=>fileInput.click());
+fileInput.addEventListener('change',e=>{const f=e.target.files[0];if(f)readFile(f);});
+['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('drag');}));
+['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('drag');}));
+drop.addEventListener('drop',e=>{const f=e.dataTransfer.files[0];if(f)readFile(f);});
+function readFile(f){const r=new FileReader();r.onload=()=>run(r.result);r.readAsText(f);}
+
+pasteToggle.addEventListener('click',e=>{e.stopPropagation();paste.style.display='block';paste.focus();});
+let t;paste.addEventListener('input',()=>{clearTimeout(t);t=setTimeout(()=>{if(paste.value.trim())run(paste.value);},300);});
+</script>
+</body>
+</html>
